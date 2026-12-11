@@ -1,13 +1,16 @@
 // Pump.fun 6h paper sprint bot (agent-fun/replay/v2).
 //
-// Idea, from studying the dev window: most fresh launches decay, so the bot only
-// pays up for launches that already show broad, one-sided demand (many distinct
-// buyers, buy flow dominating the last minute, price already 1.8x+ off the open
-// with real SOL behind it), sizes at the harness cap, cuts losers fast, and
-// pyramids only into positions that are already winning. A second, slower lane
-// buys mature coins that have fallen far from their peak while buy flow is
-// recovering. Small paced probes on ordinary fresh coins keep the 20-coin
-// round-trip guardrail comfortably covered inside a 6-hour final window.
+// Idea, from studying the dev window in 6-hour slices: chasing brand-new
+// launches decays, but two established-coin patterns paid. (1) Surge lane: a
+// coin 15-25 minutes old with 30+ distinct buyers whose price jumps 30%+ in a
+// minute on majority buy flow. (2) Dip lane: a coin that once ran 5x+, has
+// fallen at least half from its peak, still holds 25+ SOL of real reserve, and
+// buy flow is taking back over. Both lanes size near the harness cap, allow a
+// wide 18% stop (tight stops were shaken out before the move), pyramid up to
+// four adds into positions already up 25%+, bank half at +300%, trail the rest
+// tightly once up 50%+, and leave anything flat after 7.5 minutes. Small paced
+// probes on ordinary fresh coins keep the 20-coin round-trip guardrail covered
+// inside a 6-hour final window with margin.
 //
 // Everything is deterministic: no clock, no randomness, no network. Time comes
 // from event timestamps, prices from curve reserves in the batches.
@@ -18,21 +21,21 @@ import type { Batch, BotState, OrderInput } from './vendor/makefun-bot.ts';
 const P = {
   win: 60, // flow/momentum window, seconds
   // fresh-launch lane
-  minAge: 30, maxAge: 300,
-  minBuyers: 20, minTrades: 5,
-  minRun: 1.8, maxRun: 5.4,
-  minRealSol: 12, maxRealSol: 70,
-  flow: 0.85, mom: 1.0, minBuyVolSol: 1.0, minDrawFromPeak: -0.2,
+  minAge: 900, maxAge: 1500,
+  minBuyers: 30, minTrades: 8,
+  minRun: 1.5, maxRun: 7.5,
+  minRealSol: 1, maxRealSol: 86,
+  flow: 0.65, mom: 1.3, minBuyVolSol: 1.0, minDrawFromPeak: -0.3,
   // mature-dip lane
-  dipAge: 3600, dipRealSol: 8, dipDraw: 0.5, dipPeak: 3, dipFlow: 0.55, dipMom: 1.08,
+  dipAge: 900, dipRealSol: 25, dipDraw: 0.5, dipPeak: 5, dipFlow: 0.65, dipMom: 1.0,
   // sizing
-  stakeSol: 0.5, cashFrac: 0.2,
-  adds: 2, addGapSec: 30, addRet: 0.15, addMult: 1.5,
-  maxPerMint: 1, cooldownSec: 1800,
+  stakeSol: 0.4, cashFrac: 0.2,
+  adds: 4, addGapSec: 60, addRet: 0.25, addMult: 1.5,
+  maxPerMint: 2, cooldownSec: 300,
   // exits
-  stopLoss: 0.06, takeProfit: 0.4, tpFrac: 1.0,
-  trailArm: 0.08, trailDrop: 0.2,
-  maxHoldSec: 300, staleSec: 600, staleRet: 0.0,
+  stopLoss: 0.18, takeProfit: 3.0, tpFrac: 0.5,
+  trailArm: 0.5, trailDrop: 0.08,
+  maxHoldSec: 450, staleSec: 600, staleRet: 0.03,
   // guardrail probes
   probeTarget: 28, probeBySec: 12600, probeSol: 0.011,
   slippageBps: 5000,
